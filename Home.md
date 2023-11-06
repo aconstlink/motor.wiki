@@ -1,0 +1,25 @@
+Welcome to the motor wiki!
+
+
+motor is the successor of natus. I have been developing natus for a while now and it itself is the successor of prior engines. Still, natus incorporates ideas I would like to change in this engine which are so fundamental to the engine, it needs to be rewritten.
+
+# Basics
+- Cmake install tree 
+- github workflow 
+- better CI with automatic releases
+
+# Core System
+- A core system not only in terms of namespaces
+- A memory management system starting at the very basis of the engine
+- Raw pointer system with ownership tracking in the manager
+
+# Graphics System
+- natus shading language -> motor shading language
+- the msl then needs to be passable to the graphics system, so the shader can be compiled for the specific rendering backend there
+
+# Window System
+- Being able to create windows outside of the app ctor
+- Per window initialization in the app
+
+# Performance/Stability
+- Fix the micro stuttering problem.
