@@ -4,6 +4,7 @@ Welcome to the motor wiki!
 motor is the successor of natus. I have been developing natus for a while now and it itself is the successor of prior engines. Still, natus incorporates ideas I would like to change in this engine which are so fundamental to the engine, it needs to be rewritten.
 
 # Basics
+- extension-less header files
 - Cmake install tree 
 - github workflow 
 - better CI with automatic releases
