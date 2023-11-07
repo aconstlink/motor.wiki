@@ -31,6 +31,7 @@ motor is the successor of natus. I have been developing natus for a while now an
 
 # Windows Specific
 - Implement XAudio2 backend
+- Drop Windows 7/8 development support
 
 # Platform
 - XBox target
