@@ -28,3 +28,9 @@ motor is the successor of natus. I have been developing natus for a while now an
 
 # Performance/Stability
 - Fix the micro stuttering problem.
+
+# Windows Specific
+- Implement XAudio2 backend
+
+# Platform
+- XBox target
