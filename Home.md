@@ -12,9 +12,8 @@ motor is the successor of natus. I have been developing natus for a while now an
 # Core System
 - A core system not only in terms of namespaces
 - A memory management system starting at the very basis of the engine
-- (1) Raw pointer system with ownership tracking in the manager
-- (2) handle based resource system, aka std smart pointers
--> basically boils down to an implicit vs explicit system
+- Explicit raw pointer system with ref tracking in the manager + goodies
+
 
 # Graphics System
 - natus shading language -> motor shading language
