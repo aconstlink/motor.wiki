@@ -27,7 +27,7 @@ motor is the successor of natus. I have been developing natus for a while now an
 - runtime rendering backend exchange requires user push notification to inform about exchange
 
 # Performance/Stability
-- Fix the micro stuttering problem.
+- Fix the micro stuttering problem which is observable when rendering.
 
 # Windows Specific
 - Implement XAudio2 backend
