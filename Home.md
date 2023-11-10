@@ -18,6 +18,7 @@ motor is the successor of natus. I have been developing natus for a while now an
 - natus shading language -> motor shading language
 - the msl then needs to be passable to the graphics system, so the shader can be compiled for the specific rendering backend there
 - make the rendering backend exchangeable during runtime (requires window system changes)
+- the ogl wrappers need to be implemented within the graphics library
 
 # Window System
 - Being able to create windows outside of the app ctor
