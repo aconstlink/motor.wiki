@@ -42,9 +42,54 @@ auto * other = motor::memory::move_ptr( ptr ) ;
 motor::memory::global_t::release( ptr ) ; 
 ```
 
+# Distinguish
 
+Within a program a programmer can distinguish among the kind of pointer that is expected.
 
+## Express your thoughts about managed pointers
+First of all we need to be able to express a managed pointer. Within motor the user can use special macros from the core library that will introduce different pointer types
 
+```c
+#include <motor/core/macros/typedef.h>
 
+class my_class
+{
+// ...
+} ;
+motor_typedef( my_class ) ;
+```
+
+The macro `motor_typedef( my_class )` introduces some pointer types that can be used by the programmer to differentiate among all the intended usage. For managed pointers there will be introduced the following:
+
+``` c
+my_class_mtr_t // managed pointer by value
+my_class_mtr_ref_t // managed pointer by reference
+my_class_mtr_rref_t // managed pointer by rvalue
+```
+
+Those types can be used to state some purpose of a called function: 
+```
+// pass by value
+// will take ownership of the pointer
+void_t some_func( my_class_mtr_t ptr ) 
+{
+    auto * new_owner = motor::memory::copy_ptr( ptr ) ;
+}
+
+// pass by reference
+// will not take ownership of the pointer
+void_t some_func( my_class_mtr_ref_t ptr ) 
+{
+    ptr->so_something() ;
+}
+
+// pass by rvalue
+// will take over ownership of the pointer
+void_t some_func( my_class_mtr_rref_t ptr ) 
+{
+    // at some point in program flow
+    motor::memory::release( ptr ) ;
+}
+```
 
 
