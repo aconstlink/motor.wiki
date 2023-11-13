@@ -47,7 +47,7 @@ motor::memory::global_t::release( ptr ) ;
 Within a program a programmer can distinguish among the kind of pointer that is expected.
 
 ## Express your thoughts about managed pointers
-First of all we need to be able to express a managed pointer. Within motor the user can use special macros from the core library that will introduce different pointer types
+First of all we need to be able to express a managed pointer through specific type names. Within motor the user can use special macros from the core library that will introduce different pointer types
 
 ```c
 #include <motor/core/macros/typedef.h>
