@@ -30,7 +30,7 @@ If the object need to further pass additional ownership to some other entity, th
 
 Internally, the pointer now owns an object with an incremented ref count.
 
-## pass on ownership
+## Give away ownership
 
 If some entity created a managed pointer but wants to pass on ownership without releasing the object, the pointer can be moved.
 
