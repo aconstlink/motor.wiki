@@ -134,3 +134,24 @@ void_t some_func( my_class_mtr_rref_t ptr )
 ```
 Those examples illustrates that there is no direct distinction between shared and unique pointers. With this model, the user needs to carefully check the arguments of the functions on how those are used due to type difference. This is the kind of explicit contract the user of the managed pointer system needs to commit to.
 
+Manged pointers are mostly used for single objects. Using array like vector or other stl containers, the user can use the allocator class for memory management.
+
+# Allocators
+In order to be able to use stl containers with the memory manager, there exist a memory allocator.
+
+At the moment, there only exist one allocator which can be used like so:
+```c
+#include <motor/core/memory/allocator.hpp>
+
+namespace my_ns
+{
+    template< typename T >
+    using vector = std::vector< T, motor::memory::allocator<T> > ;
+}
+
+// usage
+{
+    my_ns::vector< my_class > some_data ;
+}
+```
+
