@@ -68,7 +68,8 @@ my_class_mtr_rref_t // managed pointer by rvalue
 ```
 
 Those types can be used to state some purpose of a called function: 
-```
+
+```c
 // pass by value
 // will take ownership of the pointer
 void_t some_func( my_class_mtr_t ptr ) 
@@ -76,6 +77,20 @@ void_t some_func( my_class_mtr_t ptr )
     auto * new_owner = motor::memory::copy_ptr( ptr ) ;
 }
 
+// usage
+{
+    auto * ptr = motor::memory::global_t::create<my_class>() ;
+    
+    // will take ownership
+    some_func( ptr ) ; 
+
+    // caller is responsible for release
+    // ptr will not be deleted from memory
+    motor::memroy::global_t::release( ptr ) ;
+}
+```
+
+```c
 // pass by reference
 // will not take ownership of the pointer
 void_t some_func( my_class_mtr_ref_t ptr ) 
@@ -83,12 +98,38 @@ void_t some_func( my_class_mtr_ref_t ptr )
     ptr->so_something() ;
 }
 
+// usage
+{
+    auto * ptr = motor::memory::global_t::create<my_class>() ;
+    
+    // will not take ownership, but will use ptr
+    // do not release ptr yet!
+    some_func( ptr ) ; 
+
+    // caller is responsible for release
+    motor::memroy::global_t::release( ptr ) ;
+}
+```
+
+```c
 // pass by rvalue
 // will take over ownership of the pointer
 void_t some_func( my_class_mtr_rref_t ptr ) 
 {
     // at some point in program flow
     motor::memory::release( ptr ) ;
+}
+
+// usage
+{
+    auto * ptr = motor::memory::global_t::create<my_class>() ;
+    
+    // will take over ownership
+    // ptr will be set so ptr == nullptr
+    some_func( motor::memory::move_ptr(ptr) ) ; 
+
+    // caller gave away ownership, so nothing happens
+    motor::memroy::global_t::release( ptr ) ;
 }
 ```
 
