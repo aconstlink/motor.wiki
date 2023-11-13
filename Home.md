@@ -1,1 +1,1 @@
-Wellcome this is the motor engine wiki.
+Welcome this is the motor engine wiki.
