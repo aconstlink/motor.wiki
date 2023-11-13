@@ -132,5 +132,5 @@ void_t some_func( my_class_mtr_rref_t ptr )
     motor::memroy::global_t::release( ptr ) ;
 }
 ```
-
+Those examples illustrates that there is no direct distinction between shared and unique pointers. With this model, the user needs to carefully check the arguments of the functions on how those are used due to type difference. This is the kind of explicit contract the user of the managed pointer system needs to commit to.
 
