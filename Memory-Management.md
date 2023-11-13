@@ -15,7 +15,36 @@ The following code snippet will create a managed pointer
 `auto * ptr = motor::memory::global_t::create< my_class >( "some purpose" ) ;`
 
 ## How to release
-`auto * other = motor::memory::global_t::release( ptr ) ;`
+
+The following snippet will release a single reference to the object. 
+
+`ptr = motor::memory::global_t::release( ptr ) ;`
+
+If the returned pointer is not `nullptr` the object is still referenced by some other entity.
+
+## How to copy
+
+If the object need to further pass additional ownership to some other entity, the pointer needs to be copied.
+
+`auto * other = motor::memory::copy_ptr( ptr ) ;`
+
+Internally, the pointer now owns an object with an incremented ref count.
+
+## pass on ownership
+
+If some entity created a managed pointer but wants to pass on ownership without releasing the object, the pointer can be moved.
+
+``` c
+// will set so that ptr == nullptr
+auto * other = motor::memory::move_ptr( ptr ) ;
+// ...
+// will do nothing
+motor::memory::global_t::release( ptr ) ; 
+```
+
+
+
+
 
 
 
