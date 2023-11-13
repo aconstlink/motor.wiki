@@ -5,7 +5,7 @@ motor now introduces an explicit memory management model where the programmer is
 
 Due to my programming experience, very often it is just enough to know that a datum is managed if it is passed to another system where that system can then just use that pointer as a raw pointer without having to care about the ownership making this engines explicit model very efficient.
 
-# Some Details
+# Managed Data
 Internally every specially heap allocated object is managed by introducing a ref count to it. Every pointer, which is unique, references an entry within a table within the memory manager where the data is stored. Only memory management related functions will access that table for object management.
 
 ## How to create
@@ -136,8 +136,11 @@ Those examples illustrates that there is no direct distinction between shared an
 
 Manged pointers are mostly used for single objects. Using array like vector or other stl containers, the user can use the allocator class for memory management.
 
-# Allocators
-In order to be able to use stl containers with the memory manager, there exist a memory allocator.
+# Non-Managed Data
+Non-managed data is still tracked in the memory manager, but does not do ref counting. So those are referenced by pure raw pointers.
+
+## Alloctors
+In order to be able to use stl containers with the memory manager, there exist a memory allocator. Usually stl containers are used as objects and not as pointers, those objects do not need managed data except the memory itself, which is tracked through the allocator.
 
 At the moment, there only exist one allocator which can be used like so:
 ```c
@@ -151,6 +154,8 @@ namespace my_ns
 
 // usage
 {
+    // memory is taken from the memory manager
+    // through the allocator
     my_ns::vector< my_class > some_data ;
 }
 ```
