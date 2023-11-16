@@ -136,6 +136,34 @@ Those examples illustrates that there is no direct distinction between shared an
 
 Manged pointers are mostly used for single objects. Using array like vector or other stl containers, the user can use the allocator class for memory management.
 
+## Return managed pointers from a function
+
+Yet there is no way to signal that a pointer needs to be taken over. For example, the function
+```c
+my_class_mtr_t create( void_t ) 
+{
+    return motor::memeory::global_t::create<my_class>() ;
+}
+```
+specifies a `*_mtr_t` which would mean, that the pointer taker needs to copy the pointer but the function `create` actually leaves the ownership to the caller. Unfortunately, we can not use an rvalue ref here, because that would mean to return a reference of a local object. 
+
+A possibility would be to return the pointer using a tagging class template like:
+
+```c
+unique_ptr< my_class > create( void_t ) ...
+// or
+moved_ptr< my_class > create( void_t ) ...
+```
+So that would just signal to the caller, that the function leaves the ownership to the caller. The caller is required to take the ownership and do not copy the managed pointer.
+
+The usage would look like this
+
+```c
+my_class_mtr_t stored_mtr= create() ;
+// ... program goes on
+// release the pointer, I took it from create()...
+motor::memory::release_ptr( stored_mtr ) ;
+```
 # Non-Managed Data
 Non-managed data is still tracked in the memory manager, but does not do ref counting. So those are referenced by pure raw pointers.
 
