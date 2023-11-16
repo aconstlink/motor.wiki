@@ -195,7 +195,8 @@ You can even state a purpose of allocation/usage like so:
 {
     // memory is taken from the memory manager
     // through the allocator with some purpose text
-    my_ns::vector< my_class > some_data( my_ns::vector< my_class >::allocator_type("I use this vector for some goodies.") ) ;
+    my_ns::vector< my_class > some_data( 
+        my_ns::vector< my_class >::allocator_type("I use this vector for some goodies.") ) ;
 }
 ```
 
