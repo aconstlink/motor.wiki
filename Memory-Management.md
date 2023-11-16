@@ -145,7 +145,7 @@ my_class_mtr_t create( void_t )
     return motor::memeory::global_t::create<my_class>() ;
 }
 ```
-specifies a `*_mtr_t` which would mean, that the pointer taker needs to copy the pointer but the function `create` actually leaves the ownership to the caller. Unfortunately, we can not use an rvalue ref here, because that would mean to return a reference of a local object. 
+specifies a `*_mtr_t` which would mean, that the pointer taker needs to copy the pointer but the function `create` actually leaves the ownership to the caller. Unfortunately, we can not use an rvalue ref like `*_mtr_rref_t` here, because that would mean to return a reference of a local object. 
 
 A possibility would be to return the pointer using a tagging class template like:
 
