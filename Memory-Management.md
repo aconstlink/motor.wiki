@@ -172,7 +172,7 @@ In order to be able to use stl containers with the memory manager, there exist a
 
 At the moment, there only exist one allocator which can be used like so:
 ```c
-#include <motor/core/memory/allocator.hpp>
+#include <motor/memory/allocator.hpp>
 
 namespace my_ns
 {
