@@ -1,5 +1,7 @@
 # Synopsis
-In the older engine verzerrt, there was used a raw pointer approach. There the ownership decision was not always clear. In natus we used a shared pointer approach but how it is actually accessed and manages data has some performance implications and also the associated implicit memory management issues.
+In the older engine verzerrt, a raw pointer approach was used. There the ownership decision was not always clear. natus used a shared pointer approach but how it is actually accessed and manages data has some performance implications and also the associated implicit memory management issues using shared pointers references.
+
+I think the power of C/C++ programs is to have that ability of detailed information. That is where pointers are released and created. With implicit memory management, shared pointers are released and its data is destroyed unknowingly to the programmer, for example in destructors that are not even written in code. I consider this a messy programming behavior for low level programs and libraries. In our case, i.e. programming a game engine, it should always be clear where resources are allocated and released and this explicit model just gives you this insight into the program.
 
 motor now introduces an explicit memory management model where the programmer is responsible for managing ownership with some help from the memory system though. The system introduces `managed pointers`. Those behave as raw pointers but are internally managed by introducing an internal entry to its address along with a ref count.
 
