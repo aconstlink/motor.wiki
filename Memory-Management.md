@@ -1,11 +1,11 @@
 # Synopsis
 In the older engine verzerrt, a raw pointer approach was used. There the ownership decision was not always clear. natus used a shared pointer approach but how it is actually accessed and manages data has some performance implications and also the associated implicit memory management issues using shared pointers references.
 
-I think the power of C/C++ programs is to have that ability of detailed information. That is where pointers are released and created. With implicit memory management, shared pointers are released and its data is destroyed unknowingly to the programmer, for example in destructors that are not even written in code. I consider this a messy programming behavior for low level programs and libraries. In our case, i.e. programming a game engine, it should always be clear where resources are allocated and released and this explicit model just gives you this insight into the program.
-
 motor now introduces an explicit memory management model where the programmer is responsible for managing ownership with some help from the memory system though. The system introduces `managed pointers`. Those behave as raw pointers but are internally managed by introducing an internal entry to its address along with a ref count.
 
 Due to my programming experience, very often it is just enough to know that a datum is managed if it is passed to another system where that system can then just use that pointer as a raw pointer without having to care about the ownership making this engines explicit model very efficient.
+
+I think the power of C/C++ programs is to have that ability of detailed information. That is where pointers are released and created. With implicit memory management, shared pointers are released and its data is destroyed unknowingly to the programmer, for example in destructors that are not even written in code. I consider this a messy programming behavior for low level programs and libraries. In our case, i.e. programming a game engine, it should always be clear where resources are allocated and released and this explicit model just gives you this insight into the program.
 
 # Managed Data
 Internally every specially heap allocated object is managed by introducing a ref count to it. Every pointer, which is unique, references an entry within a table within the memory manager where the data is stored. Only memory management related functions will access that table for object management.
