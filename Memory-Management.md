@@ -38,13 +38,13 @@ If some entity created a managed pointer but wants to pass on ownership without 
 
 ``` c
 // will set so that ptr == nullptr
-auto * other = motor::memory::move_ptr( ptr ) ;
+auto * other = motor::move_ptr( ptr ) ;
 // ...
 // will do nothing
 motor::memory::global_t::release( ptr ) ; 
 ```
 
-# Distinguish
+# Distinguish meaning
 
 Within a program a programmer can distinguish among the kind of pointer that is expected.
 
@@ -67,6 +67,7 @@ The macro `motor_typedef( my_class )` introduces some pointer types that can be 
 my_class_mtr_t // managed pointer by value
 my_class_mtr_ref_t // managed pointer by reference
 my_class_mtr_rref_t // managed pointer by rvalue
+my_class_mtr_moved_t // manged pointer by rvalue
 ```
 
 Those types can be used to state some purpose of a called function: 
@@ -116,7 +117,7 @@ void_t some_func( my_class_mtr_ref_t ptr )
 ```c
 // pass by rvalue
 // will take over ownership of the pointer
-void_t some_func( my_class_mtr_rref_t ptr ) 
+void_t some_func( my_class_mtr_moved_t ptr ) 
 {
     // at some point in program flow
     motor::memory::release( ptr ) ;
@@ -128,9 +129,10 @@ void_t some_func( my_class_mtr_rref_t ptr )
     
     // will take over ownership
     // ptr will be set so ptr == nullptr
-    some_func( motor::memory::move_ptr(ptr) ) ; 
+    some_func( motor::move_ptr(ptr) ) ; 
 
     // caller gave away ownership, so nothing happens
+    // ptr == nullptr
     motor::memroy::global_t::release( ptr ) ;
 }
 ```
