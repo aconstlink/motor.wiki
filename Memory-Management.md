@@ -10,11 +10,20 @@ I think the power of C/C++ programs is to have that ability of detailed informat
 # Managed Data
 Internally every specially heap allocated object is managed by introducing a ref count to it. Every pointer, which is unique, references an entry within a table within the memory manager where the data is stored. Only memory management related functions will access that table for object management.
 
+## Types
+There are two types of managed pointers
+- shared
+- unique
+
+A shared managed pointer means, the user needs to take additional ownership.
+A unique manager pointer means, the user must take over the ownership.
+
 ## How to create
 
-The following code snippet will create a managed pointer
+The following code snippet will create a managed pointer. A unique pointer is returned, so the user
+needs to take ownership.
 
-`auto * ptr = motor::memory::global_t::create< my_class >( "some purpose" ) ;`
+`my_class_mtr_unique_t mtr = motor::memory::global_t::create< my_class >( "some purpose" ) ;`
 
 ## How to release
 
@@ -34,11 +43,12 @@ Internally, the pointer now owns an object with an incremented ref count.
 
 ## Give away ownership
 
-If some entity created a managed pointer but wants to pass on ownership without releasing the object, the pointer can be moved.
+If some entity created a managed pointer but wants to pass on ownership without releasing the object, the pointer can be marked unique.
 
 ``` c
 // will set so that ptr == nullptr
-auto * other = motor::move_ptr( ptr ) ;
+some_mtr_t ptr = ... ;
+auto * other = motor::move( ptr ) ;
 // ...
 // will do nothing
 motor::memory::global_t::release( ptr ) ; 
