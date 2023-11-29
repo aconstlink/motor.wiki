@@ -204,3 +204,33 @@ You can even state a purpose of allocation/usage like so:
 }
 ```
 
+# Gotchas
+
+## static data
+If static data is used within a program, its associated memory will not be released until the program ends.
+This is particularly bad if you dump the memory manager like so:
+```c
+motor::memory::dump_to_std() ;
+```
+This command will print the memory info of the engine to std out. If you do this at the end of the program, you will still get all the static data allocated throughout the program. This way you can not determine if there is a memory leak on your side or if its just static data...
+
+### static strings
+If static strings are used in any way, the associated memory will not be released until the program ends.
+```c
+static motor::string_t const __[] = {"...", "..."} ;
+```
+
+This also holds for indirect usage:
+```c
+using mapping = std::pair< motor::string_t, size_t > ;
+static mapping[] = { {"...", 1}, {"...", 2} } ;
+```
+
+The solution to this is mostly to simply use raw strings like so:
+```c
+static char_t const * const __[] = {"...", "..."} ;
+static motor::string_t to_string( void_t ) noexcept
+{
+    return __[0] ;
+}
+```
