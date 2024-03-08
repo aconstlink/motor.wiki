@@ -29,10 +29,10 @@ That type is not intended for pointer replacement but for function parameter and
 The following code snippet will create a managed pointer. A unique pointer is returned, so the user
 needs to take ownership.
 
-`my_class_mtr_t mtr = motor::memory::global_t::create< my_class >() ;`
-`my_class_mtr_t mtr = motor::memory::create_ptr< my_class >() ;`
-`my_class_mtr_t mtr = motor::memory::share( other_mtr ) ;`
-`my_class_mtr_t mtr = motor::memory::shared( my_class_t() ) ;`
+`my_class_mtr_t mtr = motor::memory::global_t::create< my_class >() ;`  
+`my_class_mtr_t mtr = motor::memory::create_ptr< my_class >() ;`  
+`my_class_mtr_t mtr = motor::memory::share( other_mtr ) ;`  
+`my_class_mtr_t mtr = motor::memory::shared( my_class_t() ) ;`  
 
 ## How to release
 
@@ -52,20 +52,22 @@ Internally, the pointer now owns an object with an incremented ref count.
 
 Signify safe usage:
 
-`motor::core::mtr_safe< my_class_t > some_funk( void_t ) `
-`{`
-    `return motor::memory::shared( my_class_t() ) ;`
-`}`
+```
+motor::core::mtr_safe< my_class_t > some_funk( void_t ) 
+{
+    return motor::memory::shared( my_class_t() ) ;
+}
 
-`void_t some_funk( motor::core::mtr_safe< my_class_t > sptr ) `
-`{`
-    `// store somewhere ...`
-    `my_class_t * ptr = sptr ;`
-    `// ... or release after usage`
-    `motor::memory::release_ptr( sptr ) ;`
-    `// after the release the pointer is unsafe and can not be`
-    `// used anymore. `
-`}`
+void_t some_funk( motor::core::mtr_safe< my_class_t > sptr ) 
+{
+    // store somewhere ...
+    my_class_t * ptr = sptr ;
+    // ... or release after usage
+    motor::memory::release_ptr( sptr ) ;
+    // after the release the pointer is unsafe and can not be
+    // used anymore. 
+}
+```
 
 ## Give away ownership
 
@@ -101,9 +103,7 @@ The macro `motor_typedef( my_class )` introduces some pointer types that can be 
 
 ``` c
 my_class_mtr_t // managed pointer by value
-my_class_mtr_ref_t // managed pointer by reference
-my_class_mtr_rref_t // managed pointer by rvalue
-my_class_mtr_moved_t // manged pointer by rvalue
+my_class_mtr_safe_t // safe pointer type
 ```
 
 Those types can be used to state some purpose of a called function: 
