@@ -11,12 +11,13 @@ I think the power of C/C++ programs is to have that ability of detailed informat
 Internally every specially heap allocated object is managed by introducing a ref count to it. Every pointer, which is unique, references an entry within a table within the memory manager where the data is stored. Only memory management related functions will access that table for object management.
 
 ## Types
-There are two types of managed pointers
+There ~are two~ is one type~s~ of managed pointer~s~
 - shared
-- unique
+- ~unique~
 
 A shared managed pointer means, the user needs to take additional ownership.
 A unique manager pointer means, the user must take over the ownership.
+There is no way I am ever using a unique pointer. Every managed pointer is share-able and can have multiple owners.
 
 ## How to create
 
