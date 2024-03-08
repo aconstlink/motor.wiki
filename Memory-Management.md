@@ -15,9 +15,9 @@ There ~are two~ is one type~s~ of managed pointer~s~
 - shared
 - ~unique~
 
-A shared managed pointer means, the user needs to take additional ownership.
-A unique manager pointer means, the user must take over the ownership.
-There is no way I am ever using a unique pointer. Every managed pointer is share-able and can have multiple owners.
+A shared managed pointer means, the user needs to take additional ownership.  
+A unique manager pointer means, the user must take over the ownership.  
+Alas there is no way I am ever using a unique pointer. Every managed pointer is share-able and can have multiple owners.
 
 ## How to create
 
