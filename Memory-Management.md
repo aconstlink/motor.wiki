@@ -1,3 +1,5 @@
+### **Little bit outdated right now. Sorry. I need to rewrite parts.**
+
 # Synopsis
 In the older engine verzerrt, a raw pointer approach was used. There the ownership decision was not always clear. natus used a shared pointer approach but how it is actually accessed and manages data has some performance implications and also the associated implicit memory management issues using shared pointers references.
 
