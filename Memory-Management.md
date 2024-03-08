@@ -19,20 +19,28 @@ A shared managed pointer means, the user needs to take additional ownership.
 A unique manager pointer means, the user must take over the ownership.  
 Alas there is no way I am ever using a unique pointer. Every managed pointer is share-able and can have multiple owners.
 
+The statements from above are boiling down to only one type that signifies that a shared pointer is required:
+`core::mtr_safe< my_class_t > safe_ptr ;`
+
+That type is not intended for pointer replacement but for function parameter and return value tagging for a safe pointer requirement. So if confronted with this type it signifies that it is already copied for the caller. So the caller needs to release the passed pointer.
+
 ## How to create
 
 The following code snippet will create a managed pointer. A unique pointer is returned, so the user
 needs to take ownership.
 
-`my_class_mtr_unique_t mtr = motor::memory::global_t::create< my_class >( "some purpose" ) ;`
+`my_class_mtr_t mtr = motor::memory::global_t::create< my_class >() ;`
+`my_class_mtr_t mtr = motor::memory::create_ptr< my_class >() ;`
+`my_class_mtr_t mtr = motor::memory::share( other_mtr ) ;`
+`my_class_mtr_t mtr = motor::memory::shared( my_class_t() ) ;`
 
 ## How to release
 
 The following snippet will release a single reference to the object. 
 
-`ptr = motor::memory::global_t::release( ptr ) ;`
+`ptr = motor::memory::release_ptr( ptr ) ;`
 
-If the returned pointer is not `nullptr` the object is still referenced by some other entity.
+If the returned pointer is not `nullptr` the object is still referenced by some other entity. It is not safe to use the returned pointer though.
 
 ## How to copy
 
@@ -41,6 +49,23 @@ If the object need to further pass additional ownership to some other entity, th
 `auto * other = motor::memory::copy_ptr( ptr ) ;`
 
 Internally, the pointer now owns an object with an incremented ref count.
+
+Signify safe usage:
+
+`motor::core::mtr_safe< my_class_t > some_funk( void_t ) `
+`{`
+    `return motor::memory::shared( my_class_t() ) ;`
+`}`
+
+`void_t some_funk( motor::core::mtr_safe< my_class_t > sptr ) `
+`{`
+    `// store somewhere ...`
+    `my_class_t * ptr = sptr ;`
+    `// ... or release after usage`
+    `motor::memory::release_ptr( sptr ) ;`
+    `// after the release the pointer is unsafe and can not be`
+    `// used anymore. `
+`}`
 
 ## Give away ownership
 
