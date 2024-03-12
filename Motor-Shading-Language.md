@@ -3,7 +3,7 @@
 Special Buildins:
 
 ### Noise
-Mostly taken from (here)[https://gist.github.com/patriciogonzalezvivo/670c22f3966e662d2f83]
+Mostly taken from [here](https://gist.github.com/patriciogonzalezvivo/670c22f3966e662d2f83)
 
 ```c++
 float rand_1d( float | vec2 | vec3 | vec4 )
