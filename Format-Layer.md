@@ -5,7 +5,8 @@ For testing this module, only Blender exports are used.
 ## Transformation
 
 As of Blender 5.1.1, the Blender exports gltf transformations not as I expected and I would like to take a note here.
-I thought, if a node has a tranformation and any channel is animated, the animation is relative. But it is actually not the case. The channels' spline data is absolute, so the local transformation, needs to be reset of that channel. 
+
+I thought, if a node has a transformation and any channel is animated, the animation is relative. But it is actually not the case. The channels' spline data is absolute, so the local transformation, needs to be reset for that channel. 
 
 For example: If you animate the translation of a node, the nodes' transformation stores the inital translation. But that translatio needs to be replaced by the animation, so that the usual `transform = local_transform * animated_transform`. So effectively, local_transform approaches the identity matrix, depending on how many channels are animated.
 
