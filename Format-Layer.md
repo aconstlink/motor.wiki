@@ -12,4 +12,8 @@ For example: If you animate the translation of a node, the nodes' transformation
 
 I suppose this is for the case, no animation is used or implemented in the target application, so the model can be rendered in its initial position. So the channel animation targeting a node is not relative to the nodes' transformation, but the targeted channel needs to be reset. 
 
+In general, if Blender gltf export is used, default to simple TRS transformations and do not use complex constraint based animations. There are still issues if constraints are used in subframes.
+
+As a little side node, even if you export a gltf file from Blender and back into Blender, the scene is not displayed correctly. Sometimes some scene features are missing.
+
 Static transformations work just as expected by parent-child transformations.
