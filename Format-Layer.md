@@ -12,4 +12,4 @@ For example: If you animate the translation of a node, the nodes' transformation
 
 I suppose this is for the case, no animation is used or implemented in the target application, so the model can be rendered in its initial position. So the channel animation targeting a node is not relative to the nodes' transformation, but the targeted channel needs to be reset. 
 
-Static transformations work just as expected. 
+Static transformations work just as expected by parent-child transformations.
