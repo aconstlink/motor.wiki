@@ -1,4 +1,4 @@
-# gltf module
+# gltf 2.0 module
 
 For testing this module, only Blender exports are used.
 
@@ -10,3 +10,5 @@ I thought, if a node has a tranformation and any channel is animated, the animat
 For example: If you animate the translation of a node, the nodes' transformation stores the inital translation. But that translatio needs to be replaced by the animation, so that the usual `transform = local_transform * animated_transform`. So effectively, local_transform approaches the identity matrix, depending on how many channels are animated.
 
 I suppose this is for the case, no animation is used or implemented in the target application, so the model can be rendered in its initial position. So the channel animation targeting a node is not relative to the nodes' transformation, but the targeted channel needs to be reset. 
+
+Static transformations work just as expected. 
