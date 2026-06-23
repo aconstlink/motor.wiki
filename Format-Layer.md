@@ -1,8 +1,8 @@
-gltf module
+# gltf module
 
 For testing this module, only Blender exports are used.
 
-Transformation
+## Transformation
 
 As of Blender 5.1.1, the Blender exports gltf transformations not as I expected and I would like to take a note here.
 I thought, if a node has a tranformation and any channel is animated, the animation is relative. But it is actually not the case. The channels' spline data is absolute, so the local transformation, needs to be reset of that channel. 
