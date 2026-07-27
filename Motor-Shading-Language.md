@@ -1,4 +1,14 @@
+### configs
 
+```
+config name
+{}
+
+use config name 
+{}
+
+use config name ;
+```
 
 Special Buildins:
 
