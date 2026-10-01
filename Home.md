@@ -4,6 +4,8 @@ Architecture, usage and design notes for the Motor engine.
 
 ## Start Here
 
+- [Application Layer](Application-Layer): callbacks, shared updates, window
+  lifecycle, per-window rendering and tools.
 - [Memory Management](Memory-Management): explicit ownership, borrowing, sharing,
   transfer, asynchronous lifetimes and memory tracking. Updated 2026-10-01.
 - [Wire System](Wire-System): typed slots, value propagation and execution flow.
