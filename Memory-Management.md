@@ -1,274 +1,187 @@
-### **Little bit outdated right now. Sorry. I need to rewrite parts.**
+# Memory Management
 
-# Synopsis
-In the older engine verzerrt, a raw pointer approach was used. There the ownership decision was not always clear. natus used a shared pointer approach but how it is actually accessed and manages data has some performance implications and also the associated implicit memory management issues using shared pointers references.
+Motor uses explicit reference-counted ownership for managed objects. The goal is
+to make lifetime decisions visible: borrowing an object, adding another owner,
+transferring ownership, and giving up ownership are different operations.
 
-motor now introduces an explicit memory management model where the programmer is responsible for managing ownership with some help from the memory system though. The system introduces `managed pointers`. Those behave as raw pointers but are internally managed by introducing an internal entry to its address along with a ref count.
+This page describes the implementation reviewed at Motor revision `7df14a7`
+(2026-10-01). It replaces the older examples involving unique/moved pointer aliases.
 
-Due to my programming experience, very often it is just enough to know that a datum is managed if it is passed to another system where that system can then just use that pointer as a raw pointer without having to care about the ownership making this engines explicit model very efficient.
+## Why ownership is explicit
 
-I think the power of C/C++ programs is to have that ability of detailed information. That is where pointers are released and created. With implicit memory management, shared pointers are released and its data is destroyed unknowingly to the programmer, for example in destructors that are not even written in code. I consider this a messy programming behavior for low level programs and libraries. In our case, i.e. programming a game engine, it should always be clear where resources are allocated and released and this explicit model just gives you this insight into the program.
+Many runtime relationships do not need another owning reference. A component can
+borrow data from its owner, for example, when that owner guarantees the data's
+lifetime. Borrowing avoids reference-count bookkeeping and the associated memory
+manager access. It does not allocate another object or extend its lifetime.
 
-# Managed Data
-Internally every specially heap allocated object is managed by introducing a ref count to it. Every pointer, which is unique, references an entry within a table within the memory manager where the data is stored. Only memory management related functions will access that table for object management.
+Motor deliberately asks the programmer to decide when another owner is needed.
+The tradeoff is responsibility: owned references must be released or transferred,
+and borrowed pointers must not outlive the lifetime guaranteed by their owner.
+Reference counting does not synchronize access to the object's contents.
 
-## Types
-There ~are two~ is one type~s~ of managed pointer~s~
-- shared
-- ~unique~
+Local cleanup guards are compatible with this approach. They automate a known
+cleanup obligation; they do not decide whether a runtime relationship needs ownership.
 
-A shared managed pointer means, the user needs to take additional ownership.  
-A unique manager pointer means, the user must take over the ownership.  
-Alas there is no way I am ever using a unique pointer. Every managed pointer is share-able and can have multiple owners.
+## Operations
 
-The statements from above are boiling down to only one type that signifies that a shared pointer is required:
-`core::mtr_safe< my_class_t > safe_ptr ;`
+| Operation | Meaning |
+| --- | --- |
+| `motor::shared( T(...) )` | Create a managed object with one owning reference. |
+| `motor::share( pointer )` | Acquire an additional owning reference to an existing managed object. |
+| Borrow a raw pointer | Access an object without acquiring ownership. |
+| `motor::move( pointer )` | Transfer an existing reference; the named source pointer becomes null. |
+| `motor::release( motor::move( pointer ) )` | Give up the transferred reference; the final release destroys the object. |
 
-That type is not intended for pointer replacement but for function parameter and return value tagging for a safe pointer requirement. So if confronted with this type it signifies that it is already copied for the caller. So the caller needs to release the passed pointer.
+`shared` creates an object; `share` shares an existing object. Neither operation
+means a deep copy of the object is made when sharing an existing reference.
 
-## How to create
+The raw-pointer type alone cannot prove ownership. Owning members also store raw
+managed pointers internally. Function contracts and the explicit operations above
+establish the role of a particular pointer.
 
-The following code snippet will create a managed pointer. A unique pointer is returned, so the user
-needs to take ownership.
+## The ownership tag is not RAII
 
-`my_class_mtr_t mtr = motor::memory::global_t::create< my_class >() ;`  
-`my_class_mtr_t mtr = motor::memory::create_ptr< my_class >() ;`  
-`my_class_mtr_t mtr = motor::memory::share( other_mtr ) ;`  
-`my_class_mtr_t mtr = motor::memory::shared( my_class_t() ) ;`  
+`motor::core::mtr_safe<T>` tags an ownership-bearing argument or return value.
+Despite its name, it is not an automatically releasing smart pointer:
 
-## How to release
+- Its destructor does not release the reference.
+- Copying the wrapper does not increment the reference count.
+- Moving the wrapper transfers the pointer and clears the source wrapper.
+- Converting it to a raw pointer does not create another owning reference.
 
-The following snippet will release a single reference to the object. 
+Do not copy a wrapper and treat both copies as independent owners. Use
+`motor::share()` when another owner is required, and `motor::move()` when the
+existing reference should be transferred.
 
-`ptr = motor::memory::release_ptr( ptr ) ;`
+Prefer explicit transfer when storing an incoming reference. Do not overwrite an
+already owned pointer without first handling the reference it currently owns.
 
-If the returned pointer is not `nullptr` the object is still referenced by some other entity. It is not safe to use the returned pointer though.
+## Borrow, share and release
 
-## How to copy
+This example uses a simple value only to illustrate ownership. Each managed
+reference is released exactly once; the borrowed pointer is never released.
 
-If the object need to further pass additional ownership to some other entity, the pointer needs to be copied.
+```cpp
+#include <motor/memory/global.h>
 
-`auto * other = motor::memory::copy_ptr( ptr ) ;`
-
-Internally, the pointer now owns an object with an incremented ref count.
-
-Signify safe usage:
-
-```
-motor::core::mtr_safe< my_class_t > some_funk( void_t ) 
+void example( motor::core::types::void_t )
 {
-    return motor::memory::shared( my_class_t() ) ;
-}
+    auto owner = motor::shared( 42 ) ;
+    auto * borrowed = owner.mtr() ;
+    auto second_owner = motor::share( owner ) ;
 
-void_t some_funk( motor::core::mtr_safe< my_class_t > sptr ) 
-{
-    // store somewhere ...
-    my_class_t * ptr = sptr ;
-    // ... or release after usage
-    motor::memory::release_ptr( sptr ) ;
-    // after the release the pointer is unsafe and can not be
-    // used anymore. 
-}
-```
+    *borrowed = 7 ;
+    motor::release( motor::move( owner ) ) ;
 
-## Give away ownership
+    // second_owner still keeps the object alive.
+    *borrowed = 9 ;
+    motor::release( motor::move( second_owner ) ) ;
 
-If some entity created a managed pointer but wants to pass on ownership without releasing the object, the pointer can be marked unique.
-
-``` c
-// will set so that ptr == nullptr
-some_mtr_t ptr = ... ;
-auto * other = motor::move( ptr ) ;
-// ...
-// will do nothing
-motor::memory::global_t::release( ptr ) ; 
-```
-
-# Distinguish meaning
-
-Within a program a programmer can distinguish among the kind of pointer that is expected.
-
-## Express your thoughts about managed pointers
-First of all we need to be able to express a managed pointer through specific type names. Within motor the user can use special macros from the core library that will introduce different pointer types
-
-```c
-#include <motor/core/macros/typedef.h>
-
-class my_class
-{
-// ...
-} ;
-motor_typedef( my_class ) ;
-```
-
-The macro `motor_typedef( my_class )` introduces some pointer types that can be used by the programmer to differentiate among all the intended usage. For managed pointers there will be introduced the following:
-
-``` c
-my_class_mtr_t // managed pointer by value
-my_class_mtr_safe_t // safe pointer type
-```
-
-Those types can be used to state some purpose of a called function: 
-
-```c
-// pass by value
-// will take ownership of the pointer
-void_t some_func( my_class_mtr_t ptr ) 
-{
-    auto * new_owner = motor::memory::copy_ptr( ptr ) ;
-}
-
-// usage
-{
-    auto * ptr = motor::memory::global_t::create<my_class>() ;
-    
-    // will take ownership
-    some_func( ptr ) ; 
-
-    // caller is responsible for release
-    // ptr will not be deleted from memory
-    motor::memroy::global_t::release( ptr ) ;
+    // borrowed is now invalid; clearing it does not release anything.
+    borrowed = nullptr ;
 }
 ```
 
-```c
-// pass by reference
-// will not take ownership of the pointer
-void_t some_func( my_class_mtr_ref_t ptr ) 
-{
-    ptr->so_something() ;
-}
+For a member that retains a reference, the essential pattern is:
 
-// usage
+```cpp
+// Entry contract: incoming carries one reference for this recipient.
+void set_resource( motor::core::mtr_safe<resource> incoming )
 {
-    auto * ptr = motor::memory::global_t::create<my_class>() ;
-    
-    // will not take ownership, but will use ptr
-    // do not release ptr yet!
-    some_func( ptr ) ; 
-
-    // caller is responsible for release
-    motor::memroy::global_t::release( ptr ) ;
+    motor::release( motor::move( _resource ) ) ;
+    _resource = motor::move( incoming ) ;
 }
 ```
 
-```c
-// pass by rvalue
-// will take over ownership of the pointer
-void_t some_func( my_class_mtr_moved_t ptr ) 
-{
-    // at some point in program flow
-    motor::memory::release( ptr ) ;
-}
+Here `resource` and `_resource` are illustrative application types and members.
+The caller uses `share` to remain an owner, or `move` to give up its reference.
+The recipient must eventually release the stored reference.
 
-// usage
-{
-    auto * ptr = motor::memory::global_t::create<my_class>() ;
-    
-    // will take over ownership
-    // ptr will be set so ptr == nullptr
-    some_func( motor::move_ptr(ptr) ) ; 
+Do not interpret a non-null return from a low-level release operation as renewed
+ownership. Other owners may keep the object alive, but the released reference is
+gone. Also, releasing an lvalue wrapper does not necessarily clear that wrapper;
+the explicit `release(move(...))` form avoids leaving that source alias populated.
 
-    // caller gave away ownership, so nothing happens
-    // ptr == nullptr
-    motor::memroy::global_t::release( ptr ) ;
-}
-```
-Those examples illustrates that there is no direct distinction between shared and unique pointers. With this model, the user needs to carefully check the arguments of the functions on how those are used due to type difference. This is the kind of explicit contract the user of the managed pointer system needs to commit to.
+## Borrowing across asynchronous work
 
-Manged pointers are mostly used for single objects. Using array like vector or other stl containers, the user can use the allocator class for memory management.
+A borrow must remain valid for the entire use, not merely until a function returns.
+If a queued command uses the object later, an owner must keep it alive until that
+command has finished or been safely cancelled.
 
-## Return managed pointers from a function
+There are two separate concerns for graphics resources:
 
-Yet there is no way to signal that a pointer needs to be taken over. For example, the function
-```c
-my_class_mtr_t create( void_t ) 
-{
-    return motor::memeory::global_t::create<my_class>() ;
-}
-```
-specifies a `*_mtr_t` which would mean, that the pointer taker needs to copy the pointer but the function `create` actually leaves the ownership to the caller. Unfortunately, we can not use an rvalue ref like `*_mtr_rref_t` here, because that would mean to return a reference of a local object. 
+1. Releasing the backend resource.
+2. Releasing the CPU-side managed graphics object.
 
-A possibility would be to return the pointer using a tagging class template like:
+The owning frontend overload expresses their sequencing:
 
-```c
-unique_ptr< my_class > create( void_t ) ...
-// or
-moved_ptr< my_class > create( void_t ) ...
-```
-So that would just signal to the caller, that the function leaves the ownership to the caller. The caller is required to take the ownership and do not copy the managed pointer.
-
-The usage would look like this
-
-```c
-my_class_mtr_t stored_mtr= create() ;
-// ... program goes on
-// release the pointer, I took it from create()...
-motor::memory::release_ptr( stored_mtr ) ;
-```
-# Non-Managed Data
-Non-managed data is still tracked in the memory manager, but does not do ref counting. So those are referenced by pure raw pointers.
-
-## Alloctors
-In order to be able to use stl containers with the memory manager, there exist a memory allocator. Usually stl containers are used as objects and not as pointers, those objects do not need managed data except the memory itself, which is tracked through the allocator.
-
-At the moment, there only exist one allocator which can be used like so:
-```c
-#include <motor/memory/allocator.hpp>
-
-namespace my_ns
-{
-    template< typename T >
-    using vector = std::vector< T, motor::memory::allocator<T> > ;
-}
-
-// usage
-{
-    // memory is taken from the memory manager
-    // through the allocator
-    my_ns::vector< my_class > some_data ;
-}
+```cpp
+fe->release( motor::move( shader ) ) ;
 ```
 
-You can even state a purpose of allocation/usage like so:
+On its normal execution path, the frontend calls the backend and then releases
+the transferred managed reference. This differs from the borrowed overload,
+where the caller retains the CPU object's lifetime responsibility.
 
-```c
-// usage
-{
-    // memory is taken from the memory manager
-    // through the allocator with some purpose text
-    my_ns::vector< my_class > some_data( 
-        my_ns::vector< my_class >::allocator_type("I use this vector for some goodies.") ) ;
-}
+This expression is not a GPU-completion fence. Backend completion, queued command
+cancellation and failed submission require their respective lifecycle contracts.
+In particular, do not infer that every failure/cancellation path releases a
+transferred reference merely because the parameter uses `mtr_safe`.
+
+For shared multi-window resources, do not move the only application reference away
+while another window still needs it. Arrange ownership and release per actual use.
+
+## Guards for local cleanup
+
+Importers often have multiple early returns. A `motor::mtr_release_guard<T>` can
+take responsibility for one reference and release it at scope exit:
+
+```cpp
+auto value = motor::shared( 42 ) ;
+motor::mtr_release_guard<int> cleanup( motor::move( value ) ) ;
+// Every exit from this scope releases the guard's reference.
 ```
 
-# Gotchas
+Do not also manually release the reference adopted by the guard.
 
-## static data
-If static data is used within a program, its associated memory will not be released until the program ends.
-This is particularly bad if you dump the memory manager like so:
-```c
-motor::memory::dump_to_std() ;
-```
-This command will print the memory info of the engine to std out. If you do this at the end of the program, you will still get all the static data allocated throughout the program. This way you can not determine if there is a memory leak on your side or if its just static data...
+## Memory tracking and tests
 
-### static strings
-If static strings are used in any way, the associated memory will not be released until the program ends.
-```c
-static motor::string_t const __[] = {"...", "..."} ;
+The memory manager tracks Motor allocations and can report remaining allocations
+through `motor::memory::global_t::dump_to_std()`. Managed objects use reference
+counting; raw allocations and allocations through Motor's container allocator are
+tracked without becoming individually reference-counted objects.
+
+For a meaningful final dump:
+
+1. Finish or cancel outstanding asynchronous work safely.
+2. Destroy application objects and local containers.
+3. Shut down the engine subsystems used by the application.
+4. Dump memory after tracked owners have gone out of scope.
+
+Static tracked objects may still be alive at this point. Distinguish their expected
+lifetime from leaked application references. Logging after logger shutdown can
+also initialize the logger again.
+
+Tests can make remaining tracked memory fail the process:
+
+```cpp
+bool const clean = motor::memory::global_t::dump_to_std() == 0 ;
+return clean ? 0 : 1 ;
 ```
 
-This also holds for indirect usage:
-```c
-using mapping = std::pair< motor::string_t, size_t > ;
-static mapping[] = { {"...", 1}, {"...", 2} } ;
-```
+A clean dump is not a proof of correct ownership. It does not cover untracked
+allocations, unexecuted paths, use-after-free, or a wrongly released borrow that
+happens to compensate for a missing release elsewhere. Combine the dump with
+behavioral tests for lifetime changes, disconnection, replacement and cancellation.
 
-The solution to this is mostly to simply use raw strings like so:
-```c
-static char_t const * const __[] = {"...", "..."} ;
-static motor::string_t to_string( void_t ) noexcept
-{
-    return __[0] ;
-}
-```
+## Implementation references
+
+In the Motor source repository:
+
+- `base/mtr_ownership.hpp`: ownership tag and transfer helpers.
+- `memory/global.h`: managed allocation, sharing, release and release guard.
+- `memory/manager/manager.h`: allocation tracking interface.
+- `graphics/frontend/gen4/frontend.hpp`: borrowed and owning release overloads.
+
+The memory manager supports the explicit ownership model, but does not replace
+the contracts between the objects using it.
