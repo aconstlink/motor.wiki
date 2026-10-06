@@ -2,7 +2,10 @@
 
 Motor separates application-side graphics descriptions from backend resources and
 their execution. This page covers rendering, variable updates, lifecycle and
-multi-window use together. Reviewed against `7df14a7` (2026-10-01).
+multi-window use together. Originally reviewed against `7df14a7` (2026-10-01).
+Refined on 2026-10-06 against `1624355` and the local AI-suite working tree,
+including uncommitted backend changes. Dated observations are kept in
+[Testing and Performance](Testing-and-Performance).
 
 ## Objects, frontend and backend
 
@@ -59,17 +62,21 @@ void_t on_render( window_id_t const,
     motor::graphics::gen4::frontend_ptr_t fe,
     render_data_in_t data ) noexcept override
 {
-    if( data.first_frame )
-    {
-        fe->configure( &_geometry ) ;
-        fe->configure( _shader ) ;
-    }
     if( data.last_frame )
     {
-        fe->release( _shader ) ;
-        fe->release( &_geometry ) ;
+        fe->release<motor::graphics::msl_object_t>( _shader ) ;
+        fe->release<motor::graphics::geometry_object_t>( &_geometry ) ;
         return ;
     }
+    if( data.first_frame )
+    {
+        fe->configure<motor::graphics::geometry_object_t>( &_geometry ) ;
+        fe->configure<motor::graphics::msl_object_t>( _shader ) ;
+    }
+
+    auto const status = fe->decode( _shader ) ;
+    if( status.first != motor::graphics::object_state::ready ) return ;
+    if( status.second != motor::graphics::result::ok ) return ;
 
     motor::graphics::gen4::backend_t::render_detail_t detail ;
     detail.varset = 0 ;
@@ -81,6 +88,13 @@ This version borrows the objects. Their owner releases CPU-side ownership only
 after all outstanding backend uses are finished. It demonstrates initialization
 order, not a guarantee that asynchronous shader compilation always completes
 immediately. Compilation-dependent applications must observe readiness/results.
+This small fragment skips drawing on failure; a real application should report
+the failed resource and provide a retry or shutdown path. Pipelines with more
+resources must check their relevant dependencies too.
+
+The last-frame `return` is a safety requirement, not just a formatting choice:
+queuing draws after releases can access invalid backend resources. Separate
+first-/last-frame callbacks are not currently part of the application interface.
 
 The complete `motor_ai_suites/suite_graphics/00_triangle.cpp` contains geometry,
 MSL, window setup and lifecycle handling. The callback above is an API fragment,
@@ -108,6 +122,24 @@ at the appropriate synchronized preparation point. This changes application-side
 data, not an immediate `glUniform` call. See [Variable Bridges](Variable-Bridges)
 for connecting these values to Wire.
 
+### IDs and multiple draws
+
+Keep the ID returned by `add_variable_set` and pass it as `detail.varset`.
+It is a public selection ID, not the position of a packed backend array. Dropped
+sets can leave holes, and dynamically added sets may first be drawn in a different
+order from their IDs. The shared-scene regression deliberately uses IDs `0, 2, 3`
+and draw order `3, 0, 2`.
+
+One shared MSL object can therefore render the same geometry with several sets
+of per-object values. Sharing the shader does not require duplicating its source
+or compiling one MSL object per object. Distinct cameras or lights may require
+distinct sets while the corresponding commands are outstanding.
+
+Texture variables also select resources by name. In the reconfigure sample,
+changing a texture variable between two configured checkerboard images does
+not require recompiling the shader or reconfiguring the MSL object. Resource
+creation, texture selection and shader-source changes are different operations.
+
 ## Frame-wise data lifetime
 
 The application prepares a frame rather than explicitly submitting an independent
@@ -132,10 +164,104 @@ operations. Shadow, production and debug rendering can need different viewport,
 culling, depth and blend settings. A default clear should not be assumed to match
 every offscreen target or multipass workflow.
 
+### Multiple state sets in one object
+
+A `state_object` is already a collection of state sets. `add_render_state_set`
+appends a set; the second argument of `frontend::push` selects its zero-based
+index and defaults to zero:
+
+```cpp
+motor::graphics::state_object_t states( "pass_states" ) ;
+states.add_render_state_set( scene_states ) ; // index 0
+states.add_render_state_set( post_states ) ;  // index 1
+
+fe->configure<motor::graphics::state_object_t>( &states ) ;
+// After successful configuration:
+fe->push( &states, 1 ) ;
+// Record draws using the selected state.
+fe->pop( motor::graphics::gen4::backend::pop_type::render_state ) ;
+```
+
+`scene_states` and `post_states` are populated `render_state_sets_t` values.
+The object must outlive its queued uses; this is a fragment, not a complete scope
+or ownership example. GL4 and D3D11 both select the requested entry. Entries are
+not executed sequentially and selecting a state set does not select a shader.
+
+State sets describe changes: `do_change` determines which categories override
+the surrounding state, while `ss.do_activate` enables/disables the corresponding
+feature. A nested fullscreen pass may disable depth and leave the outer viewport
+unchanged. `pop` is intended to restore the surrounding state without repeating
+its clear operation. The current D3D11 restoration issue is documented under
+[Testing and Performance](Testing-and-Performance#d3d11-state-restoration).
+
+The tested path creates all entries before `configure`. Do not assume that
+appending an entry afterward automatically extends the backend's stored list.
+
 Framebuffer objects provide offscreen targets for pipelines such as shadow maps,
 HDR, bloom, tone mapping and AA. Their ordering and shader logic remain the
 pipeline's responsibility; possessing framebuffer support does not automatically
 enable these effects.
+
+### Render to texture
+
+Framebuffer construction, before per-backend configuration:
+
+```cpp
+motor::graphics::framebuffer_object_t framebuffer( "scene_target" ) ;
+framebuffer.set_target( motor::graphics::color_target_type::rgba_uint_8 )
+    .set_target( motor::graphics::depth_stencil_target_type::depth32 )
+    .resize( 640, 480 ) ;
+
+// In the post shader's variable set:
+variables->texture_variable( "u_scene" )->set( "scene_target.0" ) ;
+```
+
+The color attachment is addressed by `<framebuffer-name>.0`; the depth attachment
+uses `<framebuffer-name>.depth`. The post shader samples the color attachment with
+`rt_texture`, not an additional application-side UV flip. Configure the target
+before the MSL object that references its attachments.
+
+For already configured objects, the pass order is:
+
+```cpp
+fe->use( &framebuffer ) ;
+fe->push( &scene_states ) ; // target viewport, clear and depth state
+fe->render( scene_shader, scene_detail ) ;
+fe->pop( motor::graphics::gen4::backend::pop_type::render_state ) ;
+fe->unuse( motor::graphics::gen4::backend::unuse_type::framebuffer ) ;
+
+fe->push( &post_states ) ; // depth disabled, no clear
+fe->render( post_shader, post_detail ) ;
+fe->pop( motor::graphics::gen4::backend::pop_type::render_state ) ;
+```
+
+Here `scene_states`/`post_states` denote state objects, and the detail values are
+`backend_t::render_detail_t`. Balance state pushes/pops and restore the window
+target before presenting. Do not sample an attachment while writing that same
+attachment in the same pass.
+
+The RTT sample reconfigures the shared framebuffer for three fixed resolutions
+while retaining the texture name and shaders. Each backend receives that change.
+The smoke test exercises the command/resource path; visual correctness after
+every resize is a separate check.
+
+### Camera values
+
+Use `motor::gfx::generic_camera_t` to build view/projection matrices rather than
+duplicating camera math in applications:
+
+```cpp
+camera.make_orthographic( 6.4f, 4.8f, 0.1f, 10.0f ) ;
+camera.look_at( motor::math::vec3f_t( 0.0f, 0.0f, 8.0f ),
+    motor::math::vec3f_t( 0.0f, 1.0f, 0.0f ), motor::math::vec3f_t( 0.0f ) ) ;
+variables->data_variable<motor::math::mat4f_t>( "u_view" )->set( camera.get_view_matrix() ) ;
+variables->data_variable<motor::math::mat4f_t>( "u_proj" )->set( camera.get_proj_matrix() ) ;
+```
+
+For multiple cameras, retain the appropriate values per view. The same scene can
+share geometry and shaders without sharing camera-specific mutable data. Some
+tests supply an ordinary `u_view_projection` variable computed on the CPU; this
+is not a built-in combined-matrix binding. See [MSL](Motor-Shading-Language).
 
 ## Multiple windows and backends
 
@@ -162,5 +288,7 @@ operations require explicit lifecycle handling. See [Memory Management](Memory-M
 - [Scene Graph](Scene-Graph): components and visitors coordinate these operations.
 - [Variable Bridges](Variable-Bridges): typed value transfer.
 - [Motor Shading Language](Motor-Shading-Language): existing language notes.
+- [Testing and Performance](Testing-and-Performance): sample selection, measured
+  behavior, regression findings and limits of smoke tests.
 - Source: `application/app.h`, `graphics/frontend/gen4/frontend.hpp`,
   `graphics/object/msl_object.*`, `graphics/object/render_object.*` and backend code.

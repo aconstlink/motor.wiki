@@ -14,11 +14,16 @@ Architecture, usage and design notes for the Motor engine.
   asynchronous execution and multiple windows/backends on one page.
 - [Scene Graph](Scene-Graph): nodes, components, synchronization and visitors.
 - [Motor Shading Language](Motor-Shading-Language): shader syntax, semantic
-  bindings, libraries, texture access, compilation and scene integration.
+  bindings, libraries, texture access, vertex pulling, compilation and scene integration.
+- [Testing and Performance](Testing-and-Performance): practical sample guide,
+  benchmark interpretation and dated regression findings.
 
-Except for MSL, the pages above were reviewed against Motor `7df14a7` on
-2026-10-01. The MSL page was reviewed against `072952a` on 2026-10-06. Examples
-are small usage fragments; implementation-in-progress is identified explicitly.
+Application, Graphics and selected MSL sections were refined on 2026-10-06 using
+the local `1624355`-based working tree, including uncommitted backend changes.
+The MSL foundation was reviewed against `072952a`; the other architecture pages
+retain their 2026-10-01 review against `7df14a7`. Examples are usage fragments,
+not standalone programs. Proposed APIs and dated test observations are kept
+distinct from the implemented API.
 
 ## Other Topics
 

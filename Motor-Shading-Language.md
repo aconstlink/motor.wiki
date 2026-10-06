@@ -8,7 +8,10 @@ not Apple's Metal Shading Language.
 Reviewed against Motor `072952a` on 2026-10-06. This page describes the inspected
 implementation, not planned technique/pass extensions. Examples are usage
 fragments checked against source and existing samples, not standalone applications
-or a new cross-backend conformance test.
+or a new cross-backend conformance test. On 2026-10-06 the camera-binding and
+vertex-pulling notes were extended using the local `1624355`-based working tree
+and the GL4/D3D11 AI-suite examples. See [Testing and Performance](Testing-and-Performance)
+for what was actually exercised.
 
 ## Where MSL fits
 
@@ -215,6 +218,24 @@ scene transform. Either the application writes the matrix, or a scene component
 and visitor do so. Custom user variable names need no new binding enum; new
 semantic roles require corresponding parser/mapping/consumer support.
 
+### Combined view/projection values
+
+The current binding table has separate `view` and `projection` semantics, but no
+`view_projection` semantic. An application can still supply an ordinary named
+matrix variable:
+
+```glsl
+mat4_t u_view_projection ;
+// Inside the vertex shader main():
+out.pos = u_view_projection * u_world * vec4_t( in.pos, 1.0 ) ;
+```
+
+Its value is `camera.get_proj_matrix() * camera.get_view_matrix()`. The name does
+not cause automatic population. The RTT and pulling-field tests explicitly write
+it from C++; this is an application choice, not a requirement of MSL. Use the
+separate bindings when view-space calculations or existing scene consumers need
+them. A combined semantic would need explicit binding and consumer support.
+
 ## Types and expressions
 
 Common types are `float_t`, `int_t`, `uint_t`, `bool_t`, `vec2_t`, `vec3_t`,
@@ -309,6 +330,50 @@ The application creates and binds a framebuffer with matching attachments and
 formats. Declaring two outputs does not create that framebuffer, configure
 blending or schedule a bloom pass. A pixel `depth` output likewise does not
 define the projection/depth convention on its own.
+
+## Vertex pulling
+
+`vertex_id`, `data_buffer_t` and `fetch_data` allow a vertex shader to obtain
+vertex data from a configured array object instead of ordinary vertex attributes.
+For records containing one position vec4 followed by one color vec4:
+
+```glsl
+vertex_shader
+{
+    uint_t vid : vertex_id ;
+    data_buffer_t u_vertices ;
+    out vec4_t pos : position ;
+    out vec4_t color : color0 ;
+
+    void main()
+    {
+        out.pos = fetch_data( u_vertices, vid * 2 ) ;
+        out.color = fetch_data( u_vertices, vid * 2 + 1 ) ;
+    }
+}
+```
+
+The matching pixel stage consumes `color0`. On the application side, create an
+`array_object` with a data buffer containing those two vec4 fields per record,
+configure it before the MSL object, and set:
+
+```cpp
+variables->array_variable( "u_vertices" )->set( "pulled_vertices" ) ;
+```
+
+`fetch_data` indexes vec4 elements for this layout, not C++ records or bytes. The
+stride and index arithmetic are the shader's responsibility. Indexed draws must
+be tested with non-sequential indices, not just a monotonically increasing list.
+
+`06_vertex_pulling.cpp` compares this path with a conventional vertex-buffer quad.
+`07_vertex_pulling_field.cpp` uses two arrays: shared cube data and per-object
+position/scale/color. Its shader derives the cube and corner from `vertex_id`.
+This is NOT hardware instancing: its index buffer and dummy vertex buffer grow
+with cube count, even though mesh attributes are shared through the array.
+
+The current samples still provide geometry/index data and an unused vertex
+buffer for the existing draw path. Do not infer a general vertex-buffer-free API,
+base-vertex coverage, or all data-buffer layouts from these examples.
 
 ## Libraries
 

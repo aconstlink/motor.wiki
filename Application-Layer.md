@@ -5,7 +5,10 @@ windows, graphics frontends, input devices, audio and tools. Derive from
 `motor::application::app` and override the callbacks needed by the application.
 The default callbacks are empty; a sample does not need to implement every hook.
 
-This page describes the implementation reviewed at Motor `7df14a7` on 2026-10-01.
+Originally reviewed at Motor `7df14a7` on 2026-10-01. Callback/lifetime guidance
+was refined on 2026-10-06 against `1624355` and the local AI-suite working tree.
+The latter includes uncommitted backend changes; test observations are recorded
+separately in [Testing and Performance](Testing-and-Performance).
 
 ## Application and Carrier
 
@@ -135,6 +138,18 @@ call `close()` in response to a particular window's close event.
 - During normal frames, update the required data and record draws.
 - On the last frame, request release of that backend's resources.
 
+**The last-frame branch must not fall through into normal rendering.** Return
+after queuing releases. Otherwise later commands in the same queue can attempt
+to render resources after their backend representation has been released.
+Prefer checking `last_frame` before `first_frame`, so teardown takes precedence
+even if both flags are present. See the callback fragment in
+[Graphics System](Graphics-System#application-callbacks).
+
+At present these are flags inside `on_render`, not separate graphics-init and
+graphics-release callbacks. Dedicated callbacks have been discussed, but are
+not part of the inspected interface. Returning from the last-frame callback
+also does not mean the queued releases have already executed.
+
 When a window closes, the application layer defers its removal to allow a final
 render callback. During carrier shutdown it waits for render-engine command
 processing to become available for cleanup before calling `on_shutdown` once.
@@ -150,6 +165,28 @@ transfer explicit. See [Graphics System](Graphics-System) and
 Likewise, the callback order does not turn mutable variable sets into immutable
 frame snapshots. Preserve their lifetime and respect the current asynchronous
 data-access contract while backend work is pending.
+
+## Runtime Changes Across Windows
+
+A one-shot UI flag must not be consumed by the first `on_render` when every
+backend needs the operation. For example, changing the dimensions of a shared
+framebuffer requires configuring the new dimensions on each active backend.
+
+The render-to-texture sample uses this pattern:
+
+1. The UI stores the requested resolution, without mutating resources immediately.
+2. `on_graphics` applies the accepted change once and advances an application revision.
+3. Each window records which revision it has submitted for configuration.
+4. Resource readiness is checked through that window's frontend before drawing.
+
+The revision records application intent; it is not a substitute for backend
+readiness or a completion fence. Do not change borrowed resource descriptions
+again while pending commands still need them. The sample waits for the previous
+configuration revision to settle and uses the application's frame synchronization.
+
+On window reopening, reset the per-window bookkeeping. Existing CPU-side objects
+can be reused, but a newly created backend still requires configuration. Keep
+window-created notifications, resource-ready states and draw submissions distinct.
 
 ## Tools and Input
 
@@ -175,6 +212,13 @@ Paths are relative to the Motor repository:
 - `application/window/window_message_listener.h`: window state messages.
 - `platform/global.h`: platform carrier creation.
 
-The `motor_ai_suites` repository contains direct-graphics examples, including
-`suite_graphics/00_triangle.cpp`. The fragment above was checked against the
-source API; it is not a standalone application.
+The `motor_ai_suites` repository contains direct-graphics examples:
+
+- `suite_graphics/00_triangle.cpp`: basic application setup.
+- `suite_graphics/03_shared_scene.cpp`: shared objects and secondary-window reopening.
+- `suite_graphics/04_reconfigure.cpp`: explicit resource lifecycle states and UI requests.
+- `suite_graphics/08_render_to_texture.cpp`: shared target revisions and multiple passes.
+
+The fragment above was checked against the source API; it is not a standalone
+application. See [Testing and Performance](Testing-and-Performance) for the scope
+and limitations of these tests.
