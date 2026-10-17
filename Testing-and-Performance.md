@@ -2,8 +2,9 @@
 
 This page collects practical findings from `motor_ai_suites`, not a promise of
 complete backend conformance. Observations below are dated individually and cover
-2026-10-06 through 2026-10-07. They used the local engine working tree, including
-uncommitted GL4/D3D11 changes, and cannot be reproduced from a commit ID alone.
+2026-10-06 through 2026-10-12. The 2026-10-06/07 observations used the local engine
+working tree, including uncommitted GL4/D3D11 changes, and cannot be reproduced
+from a commit ID alone. The 2026-10-12 comparison records its own revisions and setup.
 The 2026-10-06 source review used HEAD `1624355` plus local edits; engine code was
 not changed for this documentation.
 
@@ -207,6 +208,114 @@ Commands used after the Release build:
 ./suite_graphics/run_scene_benchmark.ps1 -RenderPath direct -Lights 0 -Objects 1000,5000 -Backends d3d,gl -Warmup 120 -Frames 300 -Repeats 2
 ./suite_graphics/run_scene_benchmark.ps1 -RenderPath scene -Lights 2 -Objects 1000,5000 -Backends d3d,gl -Warmup 120 -Frames 300 -Repeats 2
 ```
+
+## Framework comparison
+
+### Native raylib comparison (2026-10-12)
+
+The AI suite now includes an optional native `00_raylib_benchmark` executable,
+linked directly to raylib/GLFW in the main solution. Enable `MOTOR_AI_BUILD_RAYLIB`.
+There are no nested external-framework builds or utility launchers.
+
+The comparison uses `05_scene_benchmark --backend gl --path direct --lights 0`:
+one unlit indexed draw per cube, no instancing, scene visitors or postprocessing.
+Raylib uses the same Motor transform math. Two raylib variants distinguish a
+combined MVP uniform from three separate world/view/projection uniforms.
+
+Windows x64 Release, i7-6700 / RTX 2060, driver 32.0.15.9621. Motor revision:
+`cc4c402daf10b05404c1e158f15beb2449447330`; raylib revision:
+`fdc8b37391b52fdc8cc62af37d02235c9ec59daa`. All windows were checked for 1280x720
+client size and 144 DPI. The benchmark targets use PerMonitor DPI manifests;
+the runner corrects outer-window size at startup when needed.
+
+27 sequential runs: three variants, three object counts, three fresh-process
+repeats; 180 warmup and 600 measured intervals each. Variant order rotates between
+repetitions. Values below are medians of three run medians in milliseconds:
+
+| Objects / draws | Motor GL4 | Raylib: three matrices | Raylib: MVP |
+| --- | ---: | ---: | ---: |
+| 100 | 2.174 | 0.713 | 0.806 |
+| 1000 | 10.315 | 3.942 | 4.150 |
+| 5000 | 46.840 | 22.599 | 20.586 |
+
+**Important: Motor's GL4 baseline includes an unconditional per-frame glFinish.**
+The Windows raylib path does not. These are application frame-start intervals,
+not equal GPU-completion policies or GPU timestamp measurements. The later
+finish-on/off experiment is separate; this table remains the original baseline.
+
+Desktop/browser load remained present. At 5000 objects, Motor's run medians ranged
+from 45.153 to 59.711 ms; raylib's three-matrix variant ranged from 21.049 to
+22.603 ms. This supports a workload-specific gap, not a general engine ranking.
+Motor's transform updates alone took about 0.019 / 0.209 / 1.122 ms. Its frontend
+recording timings are not comparable to raylib's API-execution/presentation phase.
+
+All runs exited with code 0. The nine Motor runs had empty memory-manager dumps;
+the known WGL shutdown diagnostic remained. The two raylib variants produced
+identical separately captured first-frame images. Draw counts were inferred from
+the application loops, not independently verified by a GPU capture.
+
+Reproduce from the AI-suite root after building both Release executables:
+
+```powershell
+./suite_raylib/run_comparison.ps1 -BuildDirectory ./build -Objects 100,1000,5000 -Warmup 180 -Frames 600 -Repeats 3
+```
+
+Full results, run ranges, raw CSV and environment/executable hashes are in
+`motor_ai_suites/suite_raylib/RESULTS.md` and `suite_raylib/results/2026-10-12*`.
+Earlier multi-framework measurements remain archived separately; do not mix their
+different adapters, DPI setup and measurement conditions into this series.
+
+### GL4 frame-end synchronization
+
+The original `gl4_backend::pimpl::end_frame` in `platform/graphics/gl/gl4.cpp`
+called `glFlush`, then `glFinish`, then popped its state and notified the support
+thread. GL4 now omits only `glFinish`; `glFlush` and the remaining sequence stay.
+The Windows carrier swaps buffers afterwards. ES3 retains its flush/finish pair.
+
+`glFinish` waits on the calling thread for earlier commands in that context to
+complete, limiting overlap between CPU submission and GPU execution across frames.
+`glFlush` does not wait for completion. Normal rendering should not need a blanket
+GPU drain every frame. See [Khronos synchronization](https://wikis.khronos.org/opengl/Synchronization).
+
+The follow-up compares a saved finish-on runtime with the rebuilt finish-off
+runtime. Reconfigure/release, repeated support-thread shader compilation,
+transform feedback, RTT and window close/reopen smoke tests passed. This is not
+pixel validation or proof that every shared-context race is excluded. Where
+completion is genuinely required, use an explicit scoped mechanism such as
+[GL sync objects](https://wikis.khronos.org/opengl/Sync_Object).
+
+This does not remove the CPU-side borrowed-resource lifetime contract.
+`render_engine::execute_frame` hands its command storage back before `render_end`.
+The frontend's `fence` is a command-list/cancellation callback, not a GPU fence.
+Do not treat either as proof of GPU completion. Also audit cross-context resource
+handoffs separately; a frame-end finish is not a general shared-context protocol.
+
+The source change is one deleted GL4 call. The full A/B report, saved measurements,
+reproduction steps and regression limits are in `motor_ai_suites/suite_raylib/GLFINISH.md`.
+
+36 sequential A/B/raylib runs, using the same workload and settings as above.
+Only `motor_platform.dll` differed between Motor runtimes; benchmark EXEs and
+other saved DLLs were identical. Medians of three run medians, milliseconds:
+
+| Objects / draws | Motor finish on | Motor finish off | Raylib: three matrices | Raylib: MVP |
+| --- | ---: | ---: | ---: | ---: |
+| 100 | 2.053 | 1.881 | 0.771 | 0.922 |
+| 1000 | 10.424 | 9.632 | 4.809 | 4.005 |
+| 5000 | 44.585 | 44.899 | 20.686 | 19.558 |
+
+Finish-off intervals were 8.4% / 7.6% lower at 100 / 1000 objects; at 5000 they
+were effectively unchanged (+0.7%). Run ranges overlap, so these are descriptive
+results, not guaranteed speedups. At 5000, finish-on ranged from 44.168-47.934 ms
+and finish-off from 41.245-49.301 ms. Desktop load was not isolated. The raylib gap
+remains; glFinish alone does not explain it. GPU timing and CPU backend profiling
+are still needed. Variable-set snapshotting/CPU synchronization were not changed.
+
+36/36 benchmark runs and 7/7 lifecycle smoke runs exited with code 0; Motor's
+memory dumps were empty. Smoke coverage includes GL-only window close/reopen
+(`01_window_lifecycle --smoke --gl-only`), shared scenes, repeated shader compilation,
+reconfigure/release, RTT resize and transform feedback. No automated pixel validation
+or Linux/NUC rerun was performed. WGL teardown diagnostics remained; dual-backend
+tests also logged D3D11 GetClientRect failures during closure without failing.
 
 ## Related pages
 
