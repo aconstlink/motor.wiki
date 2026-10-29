@@ -140,6 +140,103 @@ changing a texture variable between two configured checkerboard images does
 not require recompiling the shader or reconfiguring the MSL object. Resource
 creation, texture selection and shader-source changes are different operations.
 
+## Scene-side multi-pass data
+
+For multi-pass rendering, motor separates the reusable shader and geometry from
+the values needed by each draw. An `msl_set_component` selects an `msl_component`
+by pass ID, for example the component for a light pass. That component references
+an `msl_object` and maintains a base `render_data_set` plus temporary sub-sets in
+`_sub_sets[render_id]`.
+
+The following example uses one camera and two lights. Both visitor traversals
+select the same light-pass component and geometry, but use separate render data
+sets. This describes the scene-side implementation reviewed on 2026-10-29.
+
+```mermaid
+flowchart TD
+    SET["msl_set_component"] -->|"Pass ID selects"| COMP
+
+    subgraph COMP["msl_component for the light pass"]
+        BASE["Base render_data_set<br/>Material values, world transform, inputs"]
+        OUT["wire_variable_output_bridge"]
+        S1["render_data_set for render_id 1<br/>Input bridge + bindings + variable set A"]
+        S2["render_data_set for render_id 2<br/>Input bridge + bindings + variable set B"]
+
+        BASE -->|"Read base values"| OUT
+        OUT -->|"Copy values"| S1
+        OUT -->|"Copy values"| S2
+    end
+
+    COMP -->|"References"| MSL["graphics::msl_object<br/>Contains a render_object"]
+
+    V1["Visitor traversal 1<br/>Camera K + light L1"]
+    V2["Visitor traversal 2<br/>Camera K + light L2"]
+    V1 -->|"Set camera and light values"| S1
+    V2 -->|"Set camera and light values"| S2
+
+    S1 -->|"Graphics variable-set ID A"| D1["Draw 1<br/>msl + geometry + set A"]
+    S2 -->|"Graphics variable-set ID B"| D2["Draw 2<br/>msl + geometry + set B"]
+    MSL --> D1
+    MSL --> D2
+```
+
+### Three different IDs
+
+| ID | Selects | Scope |
+| --- | --- | --- |
+| Pass ID | The `msl_component` to use, such as a light or depth pass. | Entries of an `msl_set_component`. |
+| `render_id` | A temporary `render_data_set` for a particular traversal. | `_sub_sets` of each selected `msl_component`. |
+| Graphics variable-set ID | The actual variable set passed to the draw as `detail.varset`. | The variable-set pool of the referenced `msl_object` / internal `render_object`. |
+
+These IDs are not interchangeable. A visitor can carry the same `render_id`
+across the scene, while each component resolves it to its own graphics
+variable-set ID. The render ID is not a persistent light identity: it identifies
+the data slot used for that traversal. Draws requiring different camera or light
+values must use separate slots while those values are still needed.
+
+### Preparing each light draw
+
+1. `render_update(render_id, camera)` refreshes the base bindings and pulls base
+   values into the output bridge.
+2. If the sub-set does not exist yet, `ensure_render_data` allocates a graphics
+   variable set, initializes it from the base set and establishes its bindings.
+   `connect_output_to_input` connects matching base output and sub-set input slots.
+3. The sub-set input bridge runs `exchange_and_push()` to transfer the base values
+   into its shader variables. The component then writes the camera values for this
+   traversal and returns the graphics variable-set ID.
+4. `light_pass_render_visitor` writes the current light's color, intensity and
+   transformed direction or position, followed by any shadow data.
+5. The visitor records a draw with the shared `msl_object`, the component's
+   geometry-link ID and the returned variable-set ID.
+
+The order matters: transfer base values first, then write the camera/light values
+specific to this draw. Another camera uses another render data slot in the same
+way; it does not require another copy of the shader merely to change its values.
+Different shader logic can still be selected through a different pass component.
+
+### Ownership and rebuilding
+
+Each sub-set has a **full graphics variable set**, not a variable-set view and
+not borrowed variable pointers into the base set. The bridges copy values. The
+scene `render_data_set` and the internal `render_object` hold shared references
+to that same sub-set's graphics variable set.
+
+Sub-sets are temporary, reusable implementation data rather than permanent
+application-owned material sets. On a successful compilation-listener update,
+the component drops and clears the existing sub-sets, refreshes the base bindings
+and output bridge, and rebuilds the required sub-sets on later traversals.
+
+This keeps the multi-pass grouping in the scene layer while using the existing
+graphics draw interface: one msl object, one geometry selection and one
+variable-set selection per draw. Render targets, blending and pass order remain
+the surrounding pipeline's responsibility.
+
+See [Scene Graph](Scene-Graph) for visitor orchestration and
+[Variable Bridges](Variable-Bridges) for typed value transfer. Implementation:
+`scene/component/graphics/msl_component.*`,
+`scene/component/graphics/render_data_set.hpp` and
+`scene/visitor/graphics/light_pass_render_visitor.cpp`.
+
 ## Frame-wise data lifetime
 
 The application prepares a frame rather than explicitly submitting an independent
