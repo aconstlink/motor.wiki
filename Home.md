@@ -2,7 +2,9 @@
 
 Architecture, usage and design notes for the Motor engine. 
 
-The wiki is largely AI generated text. At some point it really gets the point but at others it is writing a little bit too much. Anyways. I am reading all the docs myself before posting it and I find it helpful, although the text is really not very nicely formatted. I am working on that.
+The wiki is largely AI generated text. At some point it really gets it but at others it is writing a little bit too much and too much about the unimportant detail. I have to streamline more.
+
+Anyways. I am reading all the docs myself before posting it and I find it helpful, although the text is really not very nicely formatted. I am working on that too.
 
 ## Start Here
 
