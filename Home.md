@@ -1,6 +1,8 @@
 # Motor Wiki
 
-Architecture, usage and design notes for the Motor engine.
+Architecture, usage and design notes for the Motor engine. 
+
+The wiki is largely AI generated text. At some point it really gets the point but at others it is writing a little bit too much. Anyways. I am reading all the docs myself before posting it and I find it helpful.
 
 ## Start Here
 
