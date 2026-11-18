@@ -1,8 +1,8 @@
 # Testing and Performance
 
 This page collects practical findings from `motor_ai_suites`, not a promise of
-complete backend conformance. Observations below are dated individually and cover
-2026-10-06 through 2026-10-12. The 2026-10-06/07 observations used the local engine
+complete backend conformance. The sample guide was reviewed on 2026-11-19;
+measurements retain their original dates and workloads. The 2026-10-06/07 observations used the local engine
 working tree, including uncommitted GL4/D3D11 changes, and cannot be reproduced
 from a commit ID alone. The 2026-10-12 comparison records its own revisions and setup.
 The 2026-10-06 source review used HEAD `1624355` plus local edits; engine code was
@@ -24,6 +24,11 @@ adjacent Markdown page describing controls, CLI switches and test limitations.
 | `06_vertex_pulling.cpp` | Conventional vertex data versus array-based pulling |
 | `07_vertex_pulling_field.cpp` | Two array bindings and thousands of procedurally animated cubes |
 | `08_render_to_texture.cpp` | Offscreen color/depth, postprocessing, resize and state restoration |
+| `15_village` | Benchmark a complete scene with shadows, particles and postprocessing; one or two windows. |
+| `27_frustum_intersections` | Two views share one visible list. Inspect OBJ culling visually or compare flat and hierarchical culling in stress mode. |
+| `28_scene_bounds` | Windowless regression for transform updates and propagation of child bounds to parent groups. |
+| `29_camera_fit_shadow_mapping` | Fit the directional-light camera to scene bounds; CPU fit checks and a separate visual Sponza shadow-map demo (not GI). |
+| `30_audio_onset`, `32_wire_bloom`, `33_graph_viewer` | CPU checks for audio/graph logic are separate from the interactive visualizations. |
 
 These tests intentionally contain more lifecycle bookkeeping than a minimal
 application. Smoke phases, per-backend counters and failure timeouts are test
@@ -72,9 +77,36 @@ top bar into its offscreen image. The post shader samples that image through
 error. The nearer orange cube is submitted first, so later objects cannot hide
 an inactive depth test by accidentally drawing in the correct painter's order.
 
-## D3D11 state restoration
+## More recent coverage and measurements
 
-**Observed, not fixed by the test:** GL4 restores depth after the nested background
+All paths below are relative to `motor_ai_suites`. These are previously recorded
+results or commands to reproduce a check, not new measurements from the wiki review.
+
+- **Reference renderers (2026-10-15):** Direct GL, bgfx/GL, bgfx/D3D11, Cinder and raylib produced identical first-frame RGB captures for the specified 100-object workload at 1280x720. The 11 reference CTests passed. The short timing runs were functional checks, not a framework ranking. See `suite_reference/VALIDATION.md`.
+- **Village with two windows (2026-10-19):** Both windows must submit a complete scene before sampling. 347 recorded draws per window means 694 per application frame in dual mode, not twice the frame rate. The measured interval is CPU-side `on_frame_done` cadence. See `docs/VILLAGE_UPDATE_WAIT.md` for one-/two-window runs and CPU accounting.
+- **Backend resource lifetime (2026-10-20):** `02_dynamic_geometry --smoke --geometry-lifecycle` reconfigures geometry while the shader remains configured, then unlinks, releases and reattaches geometry. Recorded GL4 and dual-backend checks completed with empty Motor dumps; this is lifecycle evidence, not pixel validation. See `docs/results/geometry-lifecycle-2026-10-20/summary.md`.
+- **GL4 render cache (2026-10-24):** On the i7-6700 / RTX 2060, 5,000 direct cube draws went from 16.19 to 7.27 ms median frame interval, while Village went from 3.67 to 3.70 ms (no stable gain). Same-machine Release A/B, three runs per variant, not GPU timings. See `docs/D3D11_ASYNC_RENDERING.md` for revisions, p95s and limitations. Do not compare these figures directly with the older raylib table below.
+
+### Reproducing bounds and culling checks
+
+From a configured Release build with tests enabled and the corresponding targets built:
+
+```powershell
+ctest --test-dir build -C Release -R "scene_bounds_bubble_up|graphics_culling_stress_cpu|graphics_shadow_camera_fit_cpu" --output-on-failure
+```
+
+For an interactive comparison, run `27_frustum_intersections --stress --objects 10000 --gl-only --no-vsync`.
+Pause the camera, disable debug bounds, and compare no culling, per-object AABBs
+and hierarchical AABBs on the same pose. Both views use the same visible IDs:
+6,086 retained cubes means 12,172 cube draw commands **per window across both
+views**, excluding debug/UI. It is not a GPU draw count or an FPS guarantee.
+With animation enabled, the transform/bounds visitor traverses the graph
+again; static-scene culling time does not measure that work. The CPU-only check
+compares visible IDs without drawing. See `suite_graphics/27_frustum_intersections.md`.
+
+## D3D11 state restoration (observed 2026-10-06)
+
+**Historical finding; not re-tested on current Motor:** GL4 restores depth after the nested background
 state in `08_render_to_texture`; D3D11 instead renders the cubes without correct
 occlusion. `--still` makes the comparison reproducible. `--explicit-state`, or
 the corresponding checkbox, reapplies the cube state and yields correct D3D11

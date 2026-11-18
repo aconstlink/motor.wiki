@@ -58,22 +58,18 @@ This callback fragment assumes `_geometry` and `_shader` have already been built
 and the shader's variable set at index zero has been populated:
 
 ```cpp
+void_t on_first_frame( window_id_t const,
+    motor::graphics::gen4::frontend_ptr_t fe,
+    render_data_in_t ) noexcept override
+{
+    fe->configure<motor::graphics::geometry_object_t>( &_geometry ) ;
+    fe->configure<motor::graphics::msl_object_t>( _shader ) ;
+}
+
 void_t on_render( window_id_t const,
     motor::graphics::gen4::frontend_ptr_t fe,
-    render_data_in_t data ) noexcept override
+    render_data_in_t ) noexcept override
 {
-    if( data.last_frame )
-    {
-        fe->release<motor::graphics::msl_object_t>( _shader ) ;
-        fe->release<motor::graphics::geometry_object_t>( &_geometry ) ;
-        return ;
-    }
-    if( data.first_frame )
-    {
-        fe->configure<motor::graphics::geometry_object_t>( &_geometry ) ;
-        fe->configure<motor::graphics::msl_object_t>( _shader ) ;
-    }
-
     auto const status = fe->decode( _shader ) ;
     if( status.first != motor::graphics::object_state::ready ) return ;
     if( status.second != motor::graphics::result::ok ) return ;
@@ -81,6 +77,14 @@ void_t on_render( window_id_t const,
     motor::graphics::gen4::backend_t::render_detail_t detail ;
     detail.varset = 0 ;
     fe->render( _shader, detail ) ;
+}
+
+void_t on_last_frame( window_id_t const,
+    motor::graphics::gen4::frontend_ptr_t fe,
+    render_data_in_t ) noexcept override
+{
+    fe->release<motor::graphics::msl_object_t>( _shader ) ;
+    fe->release<motor::graphics::geometry_object_t>( &_geometry ) ;
 }
 ```
 
@@ -92,9 +96,9 @@ This small fragment skips drawing on failure; a real application should report
 the failed resource and provide a retry or shutdown path. Pipelines with more
 resources must check their relevant dependencies too.
 
-The last-frame `return` is a safety requirement, not just a formatting choice:
-queuing draws after releases can access invalid backend resources. Separate
-first-/last-frame callbacks are not currently part of the application interface.
+The carrier takes the release path *instead of* calling `on_render` and
+`on_tool` for a closing window. For the multi-window order and shutdown
+semantics see [Application Layer](Application-Layer).
 
 The complete `motor_ai_suites/suite_graphics/00_triangle.cpp` contains geometry,
 MSL, window setup and lifecycle handling. The callback above is an API fragment,

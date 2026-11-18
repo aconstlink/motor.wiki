@@ -5,10 +5,9 @@ windows, graphics frontends, input devices, audio and tools. Derive from
 `motor::application::app` and override the callbacks needed by the application.
 The default callbacks are empty; a sample does not need to implement every hook.
 
-Originally reviewed at Motor `7df14a7` on 2026-10-01. Callback/lifetime guidance
-was refined on 2026-10-06 against `1624355` and the local AI-suite working tree.
-The latter includes uncommitted backend changes; test observations are recorded
-separately in [Testing and Performance](Testing-and-Performance).
+Callback declarations and dispatch checked on 2026-11-19 against the
+`motor_suites/motor` checkout (`application/app.h` and `application/app.cpp`).
+For test evidence see [Testing and Performance](Testing-and-Performance).
 
 ## Application and Carrier
 
@@ -32,8 +31,10 @@ directly, or let a [Scene Graph](Scene-Graph) organize that work.
 | `on_audio` | Issue audio work through the provided audio frontend. |
 | `on_profile` | Respond to the profiling update hook. |
 | `on_graphics` | Prepare graphics data shared by all windows. |
-| `on_render` | Record graphics work for one window's frontend. |
+| `on_first_frame` | Configure resources for this window's frontend before its first normal draw. |
+| `on_render` | Record draws for one window, including its first normal frame, never its closing frame. |
 | `on_tool` | Build the per-window ImGui interface. Return `true` to render it. |
+| `on_last_frame` | Queue per-backend releases instead of drawing the closing window. |
 | `on_frame_done` | Finish the application's graphics callback round. |
 | `on_shutdown` | Clean up application-owned state during shutdown. |
 
@@ -51,11 +52,12 @@ The graphics round has this order:
 
 ```text
 on_graphics                         once, shared preparation
-    on_render(window A, frontend A)
-    on_tool(window A)               when tool processing is available
-    on_render(window B, frontend B)
-    on_tool(window B)
-    ...
+    for each window entering a Gen4 frame:
+        if closing: on_last_frame   no draw or tools for this window
+        otherwise:
+            on_first_frame          first normal frame only
+            on_render               also runs immediately after on_first_frame
+            on_tool                 when tool processing is available
 on_frame_done                       once, after the window loop
 ```
 
@@ -131,24 +133,17 @@ call `close()` in response to a particular window's close event.
 
 ## First Frame, Last Frame and Ownership
 
-`on_render` receives `render_data` containing per-window `first_frame` and
-`last_frame` flags. The usual responsibilities are:
+`on_first_frame`, `on_render` and `on_last_frame` take the same three arguments:
+window ID, Gen4 frontend pointer and `render_data_in_t`. Render data contains
+only `sec_dt`, `micro_dt` and `milli_dt`. To migrate an old sample, move its
+graphics setup and teardown branches out of `on_render` into the respective
+overrides; leave only draw work in `on_render`. This change does **not** apply
+to audio: `audio_data::first_frame` still exists.
 
-- On the first frame, configure resources through that window's frontend.
-- During normal frames, update the required data and record draws.
-- On the last frame, request release of that backend's resources.
-
-**The last-frame branch must not fall through into normal rendering.** Return
-after queuing releases. Otherwise later commands in the same queue can attempt
-to render resources after their backend representation has been released.
-Prefer checking `last_frame` before `first_frame`, so teardown takes precedence
-even if both flags are present. See the callback fragment in
-[Graphics System](Graphics-System#application-callbacks).
-
-At present these are flags inside `on_render`, not separate graphics-init and
-graphics-release callbacks. Dedicated callbacks have been discussed, but are
-not part of the inspected interface. Returning from the last-frame callback
-also does not mean the queued releases have already executed.
+A close takes precedence even if the window never drew a normal frame. Do not
+assume first-frame setup completed when releasing window-specific state.
+Returning from the last-frame hook does not mean queued releases have executed.
+See the [three overrides in the graphics example](Graphics-System#application-callbacks).
 
 When a window closes, the application layer defers its removal to allow a final
 render callback. During carrier shutdown it waits for render-engine command
